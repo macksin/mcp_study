@@ -11,6 +11,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from llm_adapter import LLMAdapter, ChatMessage
 from openai_adapter import OpenRouterAdapter
+from prompt_loader import SystemPromptLoader
 
 nest_asyncio.apply()
 
@@ -18,7 +19,8 @@ load_dotenv()
 
 class MCP_ChatBot:
 
-    def __init__(self, llm_adapter: Optional[LLMAdapter] = None, model: str = "openai/gpt-4o-mini"):
+    def __init__(self, llm_adapter: Optional[LLMAdapter] = None, model: str = "openai/gpt-4o-mini", 
+                 custom_variables: Optional[dict] = None):
         # Initialize session and client objects
         self.session: ClientSession = None
         
@@ -29,10 +31,17 @@ class MCP_ChatBot:
             self.llm_adapter = OpenRouterAdapter(model=model)
             
         self.available_tools: List[dict] = []
+        
+        # Initialize system prompt loader
+        self.prompt_loader = SystemPromptLoader()
+        if custom_variables:
+            self.prompt_loader.set_variables(custom_variables)
 
     async def process_query(self, query):
-        # Create system message with tool information (cacheable)
-        system_content = "You are a helpful AI assistant with access to specialized tools. Use them when appropriate to provide accurate and comprehensive responses."
+        # Load custom system prompt with dynamic variables
+        system_content = self.prompt_loader.load_prompt()
+        
+        # Add tool information if available
         if self.available_tools:
             tool_names = [tool['function']['name'] for tool in self.available_tools]
             system_content += f"\n\nAvailable tools: {', '.join(tool_names)}"
@@ -165,7 +174,22 @@ async def main():
     #     cache_system_messages=True
     # )
     
-    chatbot = MCP_ChatBot(llm_adapter=llm_adapter)
+    # Custom variables for system prompt
+    custom_variables = {
+        "RESEARCH_FOCUS": "Machine Learning and Neural Networks",
+        "USER_PREFERENCE": "Detailed technical explanations with code examples"
+    }
+    
+    chatbot = MCP_ChatBot(llm_adapter=llm_adapter, custom_variables=custom_variables)
+    
+    # Preview the system prompt (optional - remove in production)
+    print("\n" + "="*60)
+    print("🔍 SYSTEM PROMPT PREVIEW:")
+    print("="*60)
+    prompt_preview = chatbot.prompt_loader.load_prompt()
+    print(prompt_preview[:500] + "..." if len(prompt_preview) > 500 else prompt_preview)
+    print("="*60 + "\n")
+    
     await chatbot.connect_to_server_and_run()
   
 

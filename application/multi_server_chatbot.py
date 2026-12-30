@@ -11,6 +11,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from llm_adapter import LLMAdapter, ChatMessage
 from llm_factory import LLMFactory, LLM_CONFIGS
+from prompt_loader import SystemPromptLoader
 
 load_dotenv()
 
@@ -21,7 +22,7 @@ class ToolDefinition(TypedDict):
 
 class MCP_ChatBot:
 
-    def __init__(self, llm_adapter: Optional[LLMAdapter] = None):
+    def __init__(self, llm_adapter: Optional[LLMAdapter] = None, custom_variables: Optional[dict] = None):
         # Initialize session and client objects
         self.sessions: List[ClientSession] = []
         self.exit_stack = AsyncExitStack()
@@ -39,6 +40,11 @@ class MCP_ChatBot:
         self.conversation_history: List[ChatMessage] = []
         self.total_input_tokens = 0
         self.total_output_tokens = 0
+        
+        # Initialize system prompt loader
+        self.prompt_loader = SystemPromptLoader()
+        if custom_variables:
+            self.prompt_loader.set_variables(custom_variables)
 
     async def connect_to_server(self, server_name: str, server_config: dict) -> None:
         """Connect to a single MCP server."""
@@ -112,8 +118,19 @@ class MCP_ChatBot:
         # Add user message to conversation history
         self.conversation_history.append(ChatMessage(role='user', content=query))
         
-        # Use full conversation history for context
+        # Create system message with custom prompt for the first message
         messages = self.conversation_history.copy()
+        if len(self.conversation_history) == 1:  # First user message
+            # Load custom system prompt with dynamic variables
+            system_content = self.prompt_loader.load_prompt()
+            
+            # Add tool information if available
+            if self.available_tools:
+                tool_names = [tool['function']['name'] for tool in self.available_tools]
+                system_content += f"\n\nAvailable tools: {', '.join(tool_names)}"
+            
+            # Insert system message at the beginning
+            messages.insert(0, ChatMessage(role='system', content=system_content))
         response = await self.llm_adapter.chat_completion(
             messages=messages,
             tools=self.available_tools,

@@ -28,7 +28,13 @@ async def startup_event():
         with open("server_config.json", "r") as f:
             config = json.load(f)
         
-        chatbot_instance = MCP_ChatBot()
+        # Custom variables for the web interface
+        web_custom_variables = {
+            "RESEARCH_FOCUS": "Web-based AI research and analysis",
+            "USER_PREFERENCE": "Clear, structured responses with visual formatting"
+        }
+        
+        chatbot_instance = MCP_ChatBot(custom_variables=web_custom_variables)
         
         # Connect to all servers - handle nested structure
         if "mcpServers" in config:
